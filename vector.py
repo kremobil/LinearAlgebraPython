@@ -80,7 +80,9 @@ class Vector:
         return any(self.dimensions_values)
 
     def __getitem__(self, item):
-        return self.dimensions_values[item]
+        if isinstance(item, int):
+            return self.dimensions_values[item]
+        return Vector(*self.dimensions_values[item])
 
     def __len__(self) -> int:
         return len(self.dimensions_values)
@@ -90,27 +92,53 @@ class Vector:
             yield dimension
 
     def plot(self, ax: Axes | None = None, origin: Vector | None = None, **kwargs) -> Axes:
-        if self.dimensions > 3:
-            raise ValueError("You can only plot a vector with up to 3 dimensions")
+        if self.dimensions not in (2, 3):
+            raise ValueError("You can only plot 2D or 3D vectors")
+
         import matplotlib.pyplot as plt
-        if ax is None:
-            ax = plt.gca()
-        if ax.name not in ("3d", "rectilinear"):
-            raise ValueError("Axes must have the same dimensions as vector")
+
         if origin is None:
             origin = Vector(*([0] * self.dimensions))
-        kwargs.setdefault("angles", "xy")
-        kwargs.setdefault("scale_units", "xy")
-        kwargs.setdefault("scale", 1)
+
         if origin.dimensions != self.dimensions:
             raise ValueError("Origin must have the same dimensions as vector")
 
-        ax.quiver(*origin, *self, **kwargs)
+        if self.dimensions == 2:
+            kwargs.setdefault("angles", "xy")
+            kwargs.setdefault("scale_units", "xy")
+            kwargs.setdefault("scale", 1)
 
-        ax.update_datalim([origin.dimensions_values, (origin + self).dimensions_values])
-        ax.autoscale_view()
+            if ax is None:
+                ax = plt.gca()
+            if ax.name != "rectilinear":
+                raise ValueError("You can't plot a 2D vector in 3D space")
+
+            ax.quiver(*origin, *self, **kwargs)
+            ax.update_datalim([origin.dimensions_values, (origin + self).dimensions_values])
+            ax.autoscale_view()
+
+        elif self.dimensions == 3:
+            if ax is None:
+                if plt.gcf().axes:
+                    ax = plt.gca()
+                else:
+                    ax = plt.axes(projection="3d")
+            if ax.name != "3d":
+                raise ValueError("You can't plot a 3D vector in 2D space")
+
+            ax.quiver(*origin, *self, **kwargs)
+
+            end = origin + self
+            limits = (
+                (ax.get_xlim, ax.set_xlim),
+                (ax.get_ylim, ax.set_ylim),
+                (ax.get_zlim, ax.set_zlim),
+            )
+            for (get_lim, set_lim), start_val, end_val in zip(limits, origin, end):
+                low, high = get_lim()
+                set_lim(min(low, start_val, end_val), max(high, start_val, end_val))
+
         return ax
-
 
     @property
     def dimensions(self) -> int:
